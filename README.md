@@ -203,3 +203,17 @@ Adimulam Lahari
 Developed as a personal project to explore data
 engineering, public transport routing, backend
 development, and full-stack application integration.
+
+## Application Screenshots
+
+### Direct Bus Journey
+
+Marathahalli to Silk Board
+
+![Direct Journey](screenshots/direct-journey.png)
+
+### Multiple-Transfer Journey
+
+Marathahalli to MD Block
+
+![Transfer Journey](screenshots/transfer-journey.png)
