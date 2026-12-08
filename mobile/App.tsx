@@ -12,12 +12,16 @@ import {
   Alert,
   ActivityIndicator,
   Keyboard,
+  Platform,
 } from 'react-native';
 
 import {
   SafeAreaProvider,
   SafeAreaView,
 } from 'react-native-safe-area-context';
+
+import DateTimePicker from
+  '@react-native-community/datetimepicker';
 
 import {
   searchStops,
@@ -26,14 +30,21 @@ import {
   Journey,
 } from './services/api';
 
-function getLocalDate(): string {
-  const now = new Date();
+// DATE AND TIME HELPERS
 
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
+function formatDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
 
   return `${year}-${month}-${day}`;
+}
+
+function formatDeparture(date: Date): string {
+  const hours = String(date.getHours()).padStart(2, '0');
+  const minutes = String(date.getMinutes()).padStart(2, '0');
+
+  return `${hours}:${minutes}`;
 }
 
 function formatTime(seconds: number): string {
@@ -50,6 +61,14 @@ function formatTime(seconds: number): string {
 }
 
 function formatMinutes(minutes: number): string {
+  if (minutes === 0) {
+    return '0 min';
+  }
+
+  if (minutes > 0 && minutes < 1) {
+    return '< 1 min';
+  }
+
   return `${Math.round(minutes)} min`;
 }
 
@@ -57,13 +76,14 @@ export default function App() {
   const [source, setSource] = useState('');
   const [destination, setDestination] = useState('');
 
-  const [travelDate, setTravelDate] = useState(
-    getLocalDate()
-  );
+  const [selectedDate, setSelectedDate] =
+    useState(new Date());
 
-  const [departureTime, setDepartureTime] = useState(
-    new Date().toTimeString().slice(0, 5)
-  );
+  const [departNow, setDepartNow] = useState(true);
+
+  const [pickerMode, setPickerMode] = useState<
+    'date' | 'time' | null
+  >(null);
 
   const [maxTransfers, setMaxTransfers] = useState(2);
 
@@ -71,20 +91,22 @@ export default function App() {
     'source' | 'destination' | null
   >(null);
 
-  const [suggestions, setSuggestions] = useState<
-    BusStop[]
-  >([]);
+  const [suggestions, setSuggestions] =
+    useState<BusStop[]>([]);
 
   const [suggestionLoading, setSuggestionLoading] =
     useState(false);
 
-  const [journeys, setJourneys] = useState<Journey[]>([]);
+  const [suggestionError, setSuggestionError] =
+    useState('');
+
+  const [journeys, setJourneys] =
+    useState<Journey[]>([]);
 
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
   const [error, setError] = useState('');
-
-  const [searchTime, setSearchTime] = useState(0);
+  const [resultTitle, setResultTitle] = useState('');
 
   const activeQuery =
     activeField === 'source'
@@ -93,13 +115,28 @@ export default function App() {
         ? destination
         : '';
 
-  // BUS STOP AUTOCOMPLETE
+  // KEEP DEPART NOW TIME UPDATED
+
+  useEffect(() => {
+    if (!departNow) {
+      return;
+    }
+
+    const timer = setInterval(() => {
+      setSelectedDate(new Date());
+    }, 15000);
+
+    return () => clearInterval(timer);
+  }, [departNow]);
+
+  // STOP AUTOCOMPLETE
 
   useEffect(() => {
     let cancelled = false;
 
     setSuggestions([]);
     setSuggestionLoading(false);
+    setSuggestionError('');
 
     if (!activeField || activeQuery.trim().length < 2) {
       return;
@@ -113,10 +150,7 @@ export default function App() {
 
         const uniqueStops = Array.from(
           new Map(
-            stops.map((stop) => [
-              stop.stop_name,
-              stop,
-            ])
+            stops.map((stop) => [stop.stop_name, stop])
           ).values()
         );
 
@@ -125,7 +159,9 @@ export default function App() {
         }
       } catch {
         if (!cancelled) {
-          setSuggestions([]);
+          setSuggestionError(
+            'Unable to load stop suggestions.'
+          );
         }
       } finally {
         if (!cancelled) {
@@ -159,6 +195,53 @@ export default function App() {
     setSuggestions([]);
   };
 
+  // DATE AND TIME SELECTION
+
+  const selectDepartNow = () => {
+    setDepartNow(true);
+    setSelectedDate(new Date());
+    setPickerMode(null);
+  };
+
+  const openPicker = (mode: 'date' | 'time') => {
+    Keyboard.dismiss();
+    setActiveField(null);
+    setPickerMode(mode);
+  };
+
+  const handlePickerChange = (
+    event: { type: string },
+    value?: Date
+  ) => {
+    if (Platform.OS === 'android') {
+      setPickerMode(null);
+    }
+
+    if (event.type === 'dismissed' || !value) {
+      return;
+    }
+
+    const updated = new Date(selectedDate);
+
+    if (pickerMode === 'date') {
+      updated.setFullYear(
+        value.getFullYear(),
+        value.getMonth(),
+        value.getDate()
+      );
+    } else {
+      updated.setHours(
+        value.getHours(),
+        value.getMinutes(),
+        0,
+        0
+      );
+    }
+
+    setDepartNow(false);
+    setSelectedDate(updated);
+  };
+
   // JOURNEY SEARCH
 
   const findJourney = async () => {
@@ -184,20 +267,19 @@ export default function App() {
       return;
     }
 
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(travelDate)) {
-      Alert.alert(
-        'Invalid date',
-        'Please enter the date in YYYY-MM-DD format.'
-      );
-      return;
-    }
+    const journeyDate = departNow
+      ? new Date()
+      : new Date(selectedDate);
 
-    if (
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(departureTime)
-    ) {
+    const currentMinute = new Date();
+    currentMinute.setSeconds(0, 0);
+
+    journeyDate.setSeconds(0, 0);
+
+    if (journeyDate < currentMinute) {
       Alert.alert(
-        'Invalid time',
-        'Please enter a valid time in HH:MM format.'
+        'Invalid departure',
+        'Please select a current or future departure time.'
       );
       return;
     }
@@ -205,6 +287,7 @@ export default function App() {
     Keyboard.dismiss();
     setActiveField(null);
     setSuggestions([]);
+    setPickerMode(null);
 
     setLoading(true);
     setError('');
@@ -215,13 +298,19 @@ export default function App() {
       const response = await searchJourneys(
         source,
         destination,
-        travelDate,
-        departureTime,
+        formatDate(journeyDate),
+        formatDeparture(journeyDate),
         maxTransfers
       );
 
       setJourneys(response.journeys);
-      setSearchTime(response.search_time_seconds);
+
+      setResultTitle(
+        `${response.source} → ${response.destination}\n` +
+        `${response.travel_date} · ` +
+        `${response.requested_departure}`
+      );
+
       setSearched(true);
     } catch (err) {
       setError(
@@ -252,6 +341,14 @@ export default function App() {
       );
     }
 
+    if (suggestionError) {
+      return (
+        <Text style={styles.errorText}>
+          {suggestionError}
+        </Text>
+      );
+    }
+
     if (suggestions.length === 0) {
       return null;
     }
@@ -273,7 +370,7 @@ export default function App() {
     );
   };
 
-  // JOURNEY CARD UI
+  // JOURNEY RESULTS
 
   const renderJourney = (
     journey: Journey,
@@ -282,7 +379,7 @@ export default function App() {
     <View key={index} style={styles.journeyCard}>
       <View style={styles.journeyHeader}>
         <View>
-          <Text style={styles.optionText}>
+          <Text style={styles.smallLabel}>
             OPTION {index + 1}
           </Text>
 
@@ -398,39 +495,30 @@ export default function App() {
       ))}
 
       <View style={styles.summaryRow}>
-        <View style={styles.summaryItem}>
-          <Text style={styles.summaryLabel}>
-            Initial wait
-          </Text>
+        {[
+          {
+            label: 'Initial wait',
+            value: journey.initial_waiting_minutes,
+          },
+          {
+            label: 'Bus travel',
+            value: journey.bus_travel_minutes,
+          },
+          {
+            label: 'Transfer wait',
+            value: journey.transfer_waiting_minutes,
+          },
+        ].map((item) => (
+          <View key={item.label} style={styles.summaryItem}>
+            <Text style={styles.summaryLabel}>
+              {item.label}
+            </Text>
 
-          <Text style={styles.summaryValue}>
-            {formatMinutes(
-              journey.initial_waiting_minutes
-            )}
-          </Text>
-        </View>
-
-        <View style={styles.summaryItem}>
-          <Text style={styles.summaryLabel}>
-            Bus travel
-          </Text>
-
-          <Text style={styles.summaryValue}>
-            {formatMinutes(journey.bus_travel_minutes)}
-          </Text>
-        </View>
-
-        <View style={styles.summaryItem}>
-          <Text style={styles.summaryLabel}>
-            Transfer wait
-          </Text>
-
-          <Text style={styles.summaryValue}>
-            {formatMinutes(
-              journey.transfer_waiting_minutes
-            )}
-          </Text>
-        </View>
+            <Text style={styles.summaryValue}>
+              {formatMinutes(item.value)}
+            </Text>
+          </View>
+        ))}
       </View>
     </View>
   );
@@ -497,9 +585,7 @@ export default function App() {
               placeholderTextColor="#84918c"
               value={destination}
               editable={!loading}
-              onFocus={() =>
-                setActiveField('destination')
-              }
+              onFocus={() => setActiveField('destination')}
               onChangeText={(value) => {
                 setDestination(value);
                 setActiveField('destination');
@@ -508,20 +594,68 @@ export default function App() {
 
             {renderSuggestions('destination')}
 
+            <Text style={[styles.label, { marginTop: 24 }]}>
+              WHEN ARE YOU TRAVELLING?
+            </Text>
+
+            <View style={styles.departureOptions}>
+              <TouchableOpacity
+                disabled={loading}
+                style={[
+                  styles.departureOption,
+                  departNow && styles.selectedTransfer,
+                ]}
+                onPress={selectDepartNow}
+              >
+                <Text
+                  style={[
+                    styles.transferText,
+                    departNow && styles.selectedTransferText,
+                  ]}
+                >
+                  Depart now
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                disabled={loading}
+                style={[
+                  styles.departureOption,
+                  !departNow && styles.selectedTransfer,
+                ]}
+                onPress={() => {
+                  setDepartNow(false);
+                  openPicker('date');
+                }}
+              >
+                <Text
+                  style={[
+                    styles.transferText,
+                    !departNow && styles.selectedTransferText,
+                  ]}
+                >
+                  Plan ahead
+                </Text>
+              </TouchableOpacity>
+            </View>
+
             <View style={styles.dateTimeRow}>
               <View style={styles.field}>
                 <Text style={styles.label}>
                   TRAVEL DATE
                 </Text>
 
-                <TextInput
+                <TouchableOpacity
                   style={styles.input}
-                  value={travelDate}
-                  editable={!loading}
-                  onFocus={() => setActiveField(null)}
-                  onChangeText={setTravelDate}
-                  placeholder="YYYY-MM-DD"
-                />
+                  disabled={loading}
+                  onPress={() => openPicker('date')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Select travel date"
+                >
+                  <Text style={styles.pickerText}>
+                    {formatDate(selectedDate)}
+                  </Text>
+                </TouchableOpacity>
               </View>
 
               <View style={styles.field}>
@@ -529,16 +663,49 @@ export default function App() {
                   DEPARTURE
                 </Text>
 
-                <TextInput
+                <TouchableOpacity
                   style={styles.input}
-                  value={departureTime}
-                  editable={!loading}
-                  onFocus={() => setActiveField(null)}
-                  onChangeText={setDepartureTime}
-                  placeholder="HH:MM"
-                />
+                  disabled={loading}
+                  onPress={() => openPicker('time')}
+                  accessibilityRole="button"
+                  accessibilityLabel="Select departure time"
+                >
+                  <Text style={styles.pickerText}>
+                    {formatDeparture(selectedDate)}
+                  </Text>
+                </TouchableOpacity>
               </View>
             </View>
+
+            {pickerMode !== null && (
+              <View>
+                <DateTimePicker
+                  value={selectedDate}
+                  mode={pickerMode}
+                  display="default"
+                  is24Hour={true}
+                  minimumDate={
+                    pickerMode === 'date'
+                      ? new Date(
+                          new Date().setHours(0, 0, 0, 0)
+                        )
+                      : undefined
+                  }
+                  onChange={handlePickerChange}
+                />
+
+                {Platform.OS === 'ios' && (
+                  <TouchableOpacity
+                    style={styles.swapButton}
+                    onPress={() => setPickerMode(null)}
+                  >
+                    <Text style={styles.swapText}>
+                      Done
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
 
             <Text style={styles.label}>
               MAXIMUM TRANSFERS
@@ -554,9 +721,7 @@ export default function App() {
                     maxTransfers === number &&
                       styles.selectedTransfer,
                   ]}
-                  onPress={() =>
-                    setMaxTransfers(number)
-                  }
+                  onPress={() => setMaxTransfers(number)}
                 >
                   <Text
                     style={[
@@ -601,8 +766,7 @@ export default function App() {
               </Text>
 
               <Text style={styles.note}>
-                The first search may take longer while
-                the transit network loads.
+                The first search may take a little longer.
               </Text>
             </View>
           )}
@@ -616,12 +780,6 @@ export default function App() {
               <Text style={styles.errorText}>
                 {error}
               </Text>
-
-              <Text style={styles.errorText}>
-                Check that the FastAPI server is running
-                and your phone is connected to the same
-                Wi-Fi network.
-              </Text>
             </View>
           )}
 
@@ -632,8 +790,11 @@ export default function App() {
               </Text>
 
               <Text style={styles.resultsSubtitle}>
-                {journeys.length} journey option(s) ·
-                Routing time: {searchTime.toFixed(2)}s
+                {resultTitle}
+              </Text>
+
+              <Text style={styles.resultsSubtitle}>
+                {journeys.length} journey option(s)
               </Text>
 
               {journeys.length === 0 ? (
@@ -742,6 +903,12 @@ const styles = StyleSheet.create({
     color: '#24382e',
   },
 
+  pickerText: {
+    fontSize: 15,
+    color: '#24382e',
+    fontWeight: '500',
+  },
+
   suggestions: {
     backgroundColor: '#ffffff',
     borderWidth: 1,
@@ -772,6 +939,20 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '600',
     color: '#175c48',
+  },
+
+  departureOptions: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+
+  departureOption: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: '#dce5df',
+    borderRadius: 10,
+    paddingVertical: 13,
+    alignItems: 'center',
   },
 
   dateTimeRow: {
@@ -861,7 +1042,7 @@ const styles = StyleSheet.create({
     color: '#a12828',
     fontSize: 13,
     lineHeight: 20,
-    marginBottom: 5,
+    marginTop: 5,
   },
 
   results: {
@@ -878,7 +1059,8 @@ const styles = StyleSheet.create({
     color: '#64748b',
     fontSize: 13,
     marginTop: 6,
-    marginBottom: 16,
+    marginBottom: 10,
+    lineHeight: 20,
   },
 
   journeyCard: {
@@ -893,12 +1075,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-  },
-
-  optionText: {
-    color: '#84918c',
-    fontSize: 11,
-    fontWeight: '600',
   },
 
   journeyDuration: {
@@ -932,8 +1108,8 @@ const styles = StyleSheet.create({
   },
 
   smallLabel: {
-    color: '#84918c',
-    fontSize: 10,
+    color: '#64748b',
+    fontSize: 11,
     fontWeight: '600',
     marginBottom: 4,
   },
@@ -1029,7 +1205,7 @@ const styles = StyleSheet.create({
 
   intermediateStops: {
     fontSize: 12,
-    color: '#84918c',
+    color: '#64748b',
   },
 
   transferBox: {
@@ -1065,7 +1241,7 @@ const styles = StyleSheet.create({
   },
 
   summaryLabel: {
-    color: '#84918c',
+    color: '#64748b',
     fontSize: 11,
     textAlign: 'center',
   },
