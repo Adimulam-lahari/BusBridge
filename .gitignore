@@ -1,0 +1,52 @@
+# Environment variables and credentials
+.env
+.env.*
+!.env.example
+
+# Python virtual environment
+.venv/
+venv/
+env/
+
+# Python generated files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# GTFS datasets
+data/raw/
+data/processed/
+data/cleaned/
+*.zip
+
+# Network cache
+cache/
+*.jsonl.gz
+*.lock
+*.tmp
+
+# Database backups
+*.sql.bak
+*.backup
+*.dump
+backup.sql
+
+# Logs and generated reports
+*.log
+inspection_report.txt
+
+# IDE settings
+.vscode/
+.idea/
+
+# Testing and build files
+.pytest_cache/
+.coverage
+build/
+dist/
+*.egg-info/
+
+# Operating system files
+.DS_Store
+Thumbs.db

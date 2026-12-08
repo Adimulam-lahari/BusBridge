@@ -1,0 +1,144 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>BusBridge - Bengaluru Journey Planner</title>
+
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+
+    <header class="header">
+        <div class="brand">
+            <span class="logo">🚌</span>
+            <h1>BusBridge</h1>
+        </div>
+
+        <span class="city">Bengaluru, India</span>
+    </header>
+
+    <main class="container">
+
+        <section class="hero">
+            <span class="eyebrow">EXPLORE BENGALURU</span>
+            <h2>Your city. Your journey.</h2>
+            <p>Find the right bus, plan your transfers
+               and travel smarter.</p>
+        </section>
+
+        <section class="search-card">
+
+            <h2>Plan your journey</h2>
+
+            <form id="journeyForm">
+
+                <div class="field">
+                    <label for="source">From</label>
+
+                    <input type="text"
+                           id="source"
+                           list="sourceSuggestions"
+                           placeholder="Enter starting location"
+                           autocomplete="off"
+                           required>
+
+                    <datalist id="sourceSuggestions"></datalist>
+                </div>
+
+                <div class="swap-container">
+                    <button type="button"
+                            id="swapButton"
+                            class="swap-button"
+                            aria-label="Swap source and destination">
+                        ⇅
+                    </button>
+                </div>
+
+                <div class="field">
+                    <label for="destination">To</label>
+
+                    <input type="text"
+                           id="destination"
+                           list="destinationSuggestions"
+                           placeholder="Enter destination"
+                           autocomplete="off"
+                           required>
+
+                    <datalist id="destinationSuggestions"></datalist>
+                </div>
+
+                <div class="form-row">
+
+                    <div class="field">
+                        <label for="travelDate">Travel date</label>
+
+                        <input type="date"
+                               id="travelDate"
+                               required>
+                    </div>
+
+                    <div class="field">
+                        <label for="departureTime">
+                            Departure time
+                        </label>
+
+                        <input type="time"
+                               id="departureTime"
+                               required>
+                    </div>
+
+                </div>
+
+                <div class="field">
+                    <label for="maxTransfers">
+                        Maximum transfers
+                    </label>
+
+                    <select id="maxTransfers">
+                        <option value="0">Direct buses only</option>
+                        <option value="1">Up to 1 transfer</option>
+                        <option value="2" selected>
+                            Up to 2 transfers
+                        </option>
+                    </select>
+                </div>
+
+                <button type="submit" id="searchButton"
+                        class="search-button">
+                    Find my journey →
+                </button>
+
+            </form>
+
+            <p class="schedule-note">
+                Journey timings are based on scheduled BMTC data.
+            </p>
+
+        </section>
+
+        <section id="statusMessage"
+                 class="status-message"
+                 role="status"
+                 aria-live="polite"
+                 hidden>
+        </section>
+
+        <section id="results" aria-live="polite"></section>
+
+    </main>
+
+    <footer>
+        <strong>BusBridge</strong>
+        <p>Connecting Bengaluru, one journey at a time.</p>
+        <small>Powered by BMTC GTFS data</small>
+    </footer>
+
+    <script src="script.js"></script>
+
+</body>
+</html>
